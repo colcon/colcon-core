@@ -1,6 +1,7 @@
 # Copyright 2026 Open Source Robotics Foundation, Inc.
 # Licensed under the Apache License, Version 2.0
 
+from collections import OrderedDict
 import os
 from unittest.mock import patch
 
@@ -213,3 +214,43 @@ def test_generate_command_environment_recursion(tmp_path):
         with pytest.raises(SkipExtensionException) as e:
             _generate_command_environment(tmp_path, 'pkg_name')
     assert 'script_only.ext' in str(e.value)
+
+
+def test_get_file_extensions():
+    assert DsvShell().get_file_extensions() == ()
+
+
+def test_generate_command_environment_from_environment(tmp_path):
+    _write_package_descriptor(tmp_path, 'pkg_name', ['set;SET_NAME;value'])
+    dependencies = OrderedDict([
+        ('env_pkg', str(tmp_path / 'not_built')),
+        ('pkg_name', str(tmp_path)),
+    ])
+    original = OrderedDict(dependencies)
+
+    with patch(
+        'colcon_core.shell.find_installed_packages_in_environment',
+        return_value={'env_pkg': tmp_path / 'underlay'}
+    ):
+        with patch('colcon_core.shell.logger.warning') as warning:
+            env = run_until_complete(DsvShell().generate_command_environment(
+                'task_name', tmp_path / 'build', dependencies))
+    assert env.get('SET_NAME') == 'value'
+    assert dependencies == original
+    assert warning.call_count == 1
+    assert '--packages-ignore env_pkg' in warning.call_args[0][0]
+
+
+def test_generate_command_environment_error_location(tmp_path):
+    hook_path = tmp_path / 'share' / 'pkg_name' / 'hook' / 'hook_name.dsv'
+    hook_path.parent.mkdir(parents=True)
+    hook_path.write_text('# comment\nunknown;NAME;value\n')
+    _write_package_descriptor(
+        tmp_path, 'pkg_name', ['source;share/pkg_name/hook/hook_name.dsv'])
+
+    with pytest.raises(RuntimeError) as e:
+        _generate_command_environment(tmp_path, 'pkg_name')
+    # the file and line which contain the problem are being reported
+    assert str(e.value).startswith("Line 2 in '")
+    assert 'hook_name.dsv' in str(e.value)
+    assert 'unknown environment hook type' in str(e.value)

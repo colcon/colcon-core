@@ -35,6 +35,10 @@ class DsvShell(ShellExtensionPoint):
         super().__init__()
         satisfies_version(ShellExtensionPoint.EXTENSION_POINT_VERSION, '^2.2')
 
+    def get_file_extensions(self):  # noqa: D102
+        # the descriptors aren't scripts which a shell is able to source
+        return ()
+
     def create_prefix_script(self, prefix_path, merge_install):  # noqa: D102
         return []
 
@@ -101,10 +105,10 @@ class DsvShell(ShellExtensionPoint):
     async def generate_command_environment(  # noqa: D102
         self, task_name, build_base, dependencies,
     ):
+        # packages found in the environment are removed from the copy, the
+        # parameter must remain unchanged for the other shell extensions
+        dependencies = dependencies.copy()
         try:
-            # check if all dependencies are available
-            # removes dependencies available in the environment from the
-            # parameter
             check_dependency_availability(
                 dependencies, script_filename='package.dsv')
         except RuntimeError as e:
@@ -167,7 +171,7 @@ def _get_script_extensions():
 
 
 def _parse_dsv_file(dsv_path):
-    """Parse a descriptor into a list of type and remainder tuples."""
+    """Parse a descriptor into line number, type, remainder tuples."""
     entries = []
     try:
         with open(dsv_path, 'r') as h:
@@ -185,32 +189,34 @@ def _parse_dsv_file(dsv_path):
             raise RuntimeError(
                 "Line %d in '%s' doesn't contain a semicolon separating the "
                 'type from the arguments' % (i + 1, dsv_path)) from e
-        entries.append((type_, remainder))
+        entries.append((i + 1, type_, remainder))
 
     return entries
 
 
-def _flatten_dsv_file(dsv_path, prefix):
+def _evaluate_dsv_file(env, dsv_path, prefix):
     """
-    Resolve a descriptor and the descriptors it sources into a list of changes.
+    Apply a descriptor and the descriptors it sources to an environment.
 
     This mirrors the `process_dsv_file` function of the `prefix_util.py`
-    template, but instead of generating shell commands it collects the
-    environment changes in the order in which they need to be applied.
+    template, but instead of generating shell commands it modifies the
+    environment directly.
 
+    :param dict env: The environment to modify
     :param str dsv_path: The path of the descriptor
     :param str prefix: The path of the install prefix
-    :returns: The type and remainder tuples to be applied in order
-    :rtype: list
     :raises _MissingDescriptorError: if a script needs to be sourced for which
       no descriptor exists
     """
-    changes = []
     basename_map = {}
-    for type_, remainder in _parse_dsv_file(dsv_path):
+    for line_number, type_, remainder in _parse_dsv_file(dsv_path):
         if type_ != DSV_TYPE_SOURCE:
             # handle non-source lines
-            changes.append((type_, remainder))
+            try:
+                _apply_change(env, type_, remainder, prefix)
+            except RuntimeError as e:
+                raise RuntimeError(
+                    "Line %d in '%s' %s" % (line_number, dsv_path, e)) from e
             continue
         # group remaining source lines by basename
         path_without_ext, ext = os.path.splitext(remainder)
@@ -225,23 +231,12 @@ def _flatten_dsv_file(dsv_path, prefix):
             basename = os.path.join(prefix, basename)
         if os.path.exists(basename + '.dsv'):
             # process descriptors recursively
-            changes += _flatten_dsv_file(basename + '.dsv', prefix)
+            _evaluate_dsv_file(env, basename + '.dsv', prefix)
         elif extensions:
             # a script without a descriptor can only be sourced by a shell
             raise _MissingDescriptorError(
                 "no descriptor for '%s.%s'"
                 % (basename, sorted(extensions)[0]))
-
-    return changes
-
-
-def _evaluate_dsv_file(env, dsv_path, prefix):
-    """Apply a descriptor and the descriptors it sources to an environment."""
-    for type_, remainder in _flatten_dsv_file(dsv_path, prefix):
-        try:
-            _apply_change(env, type_, remainder, prefix)
-        except RuntimeError as e:
-            raise RuntimeError("In '%s' %s" % (dsv_path, e)) from e
 
 
 def _join_with_prefix(prefix, value):
