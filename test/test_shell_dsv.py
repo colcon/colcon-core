@@ -6,6 +6,7 @@ import os
 from unittest.mock import patch
 
 from colcon_core.plugin_system import SkipExtensionException
+from colcon_core.shell.dsv import _get_script_extensions
 from colcon_core.shell.dsv import DsvShell
 import pytest
 
@@ -216,8 +217,19 @@ def test_generate_command_environment_recursion(tmp_path):
     assert 'script_only.ext' in str(e.value)
 
 
-def test_get_file_extensions():
-    assert DsvShell().get_file_extensions() == ()
+def test_get_script_extensions():
+    dsv = DsvShell()
+    # normally set when the extension is loaded
+    dsv.SHELL_NAME = 'dsv'
+    # other packages use this to find the descriptors of a package
+    assert 'dsv' in dsv.get_file_extensions()
+
+    with patch('colcon_core.shell.dsv._script_extensions', None):
+        with patch(
+            'colcon_core.shell.dsv.get_shell_extensions',
+            return_value={dsv.PRIORITY: {'dsv': dsv}},
+        ):
+            assert _get_script_extensions() == set()
 
 
 def test_generate_command_environment_from_environment(tmp_path):

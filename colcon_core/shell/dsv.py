@@ -35,10 +35,6 @@ class DsvShell(ShellExtensionPoint):
         super().__init__()
         satisfies_version(ShellExtensionPoint.EXTENSION_POINT_VERSION, '^2.2')
 
-    def get_file_extensions(self):  # noqa: D102
-        # the descriptors aren't scripts which a shell is able to source
-        return ()
-
     def create_prefix_script(self, prefix_path, merge_install):  # noqa: D102
         return []
 
@@ -167,6 +163,8 @@ def _get_script_extensions():
                 break
             for extension in extensions[priority].values():
                 _script_extensions.update(extension.get_file_extensions())
+        # the descriptors aren't scripts which a shell is able to source
+        _script_extensions.discard('dsv')
     return _script_extensions
 
 
