@@ -19,6 +19,7 @@ classname
 colcon
 coloredlogs
 compileall
+conda
 configparser
 contextlib
 copyfileobj
