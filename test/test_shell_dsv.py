@@ -107,9 +107,9 @@ def test_generate_command_environment_values(tmp_path):
     ])
 
     # validate appending/prepending without existing values
-    with patch.dict(os.environ) as env_patch:
-        env_patch.pop('APPEND_NAME', None)
-        env_patch.pop('PREPEND_NAME', None)
+    with patch.dict(os.environ):
+        os.environ.pop('APPEND_NAME', None)
+        os.environ.pop('PREPEND_NAME', None)
         env = _generate_command_environment(tmp_path, 'pkg_name')
     assert env.get('APPEND_NAME') == subdirectory_path
     assert env.get('PREPEND_NAME') == subdirectory_path
