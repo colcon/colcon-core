@@ -265,12 +265,29 @@ def _blocking_fd2callback(descriptor, callback):
 
 async def _pipe2callback(stream, callback, other_stream=None):
     """Coroutine reading from pipe and invoking the callback for each line."""
+    # Do not use stream.readline() here: asyncio.StreamReader limits
+    # a single line to 64 KiB by default and raises when a subprocess
+    # writes a longer line. The reader task would die while the
+    # subprocess blocks on a full pipe, hanging the whole run.
+    # Reading fixed-size chunks and splitting them ourselves keeps
+    # lines of any length working, e.g. a compiler or cmake command
+    # line echoed when stdout is redirected instead of a terminal.
+    buffer = bytearray()
     while True:
-        line = await stream.readline()
-        if not line:
+        chunk = await stream.read(8192)
+        if not chunk:
             # this is how the pipe signals the EOF
             break
-        callback(line)
+        buffer += chunk
+        while True:
+            newline = buffer.find(b'\n')
+            if newline < 0:
+                break
+            callback(bytes(buffer[:newline + 1]))
+            del buffer[:newline + 1]
+    if buffer:
+        # deliver a final line which is not terminated by a newline
+        callback(bytes(buffer))
 
     # HACK on Windows sometimes only one of the two streams gets closed
     # feeding an EOF explicitly ensures that the other coroutine finishes
