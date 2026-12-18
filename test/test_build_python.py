@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from colcon_core.package_descriptor import PackageDescriptor
 from colcon_core.plugin_system import SkipExtensionException
+from colcon_core.python_install_path import get_python_install_path
 import colcon_core.shell
 from colcon_core.shell.bat import BatShell
 from colcon_core.shell.sh import ShShell
@@ -50,19 +51,6 @@ def _test_build_package(
     assert not libexec_pattern or setup_cfg, \
         'The libexec pattern requires use of setup.cfg'
 
-    if setup_cfg and data_files:
-        pytest.importorskip('setuptools', minversion='40.5.0')
-
-    if symlink_install:
-        try:
-            pytest.importorskip('setuptools', minversion='80')
-        except pytest.skip.Exception:  # noqa: B902
-            pass
-        else:
-            # We expect setuptools >= 80 to fall back to standard
-            # install behavior.
-            symlink_install = False
-
     event_loop = new_event_loop()
     asyncio.set_event_loop(event_loop)
     try:
@@ -73,6 +61,7 @@ def _test_build_package(
         package.type = 'python'
         package.metadata['get_python_setup_options'] = lambda _: {
             'packages': ['my_module'],
+            'package_dir': {'': 'modules'} if setup_cfg else {},
             **(
                 {
                     'data_files': [
@@ -107,6 +96,10 @@ def _test_build_package(
                 'name = test-package\n'
                 '[options]\n'
                 'packages = find:\n'
+                'package_dir =\n'
+                '    =modules\n'
+                '[options.packages.find]\n'
+                'where = modules\n'
                 '[options.entry_points]\n'
                 'console_scripts =\n'
                 '    my_command = my_module:main\n'
@@ -114,7 +107,7 @@ def _test_build_package(
                     '[develop]\n'
                     'script-dir=$base/lib/test_package\n'
                     '[install]\n'
-                    'install-scripts=$base/lib/test_package\n'
+                    'install_scripts=$base/lib/test_package_install\n'
                     if libexec_pattern else ''
                 ) + (
                     '[options.data_files]\n'
@@ -141,9 +134,11 @@ def _test_build_package(
                 ) +
                 ')\n'
             )
-        (pkg.path / 'my_module').mkdir(exist_ok=True)
-        (pkg.path / 'test-resource').touch()
-        (pkg.path / 'my_module' / '__init__.py').write_text(
+        packages_dir = pkg.path / 'modules' if setup_cfg else pkg.path
+        (packages_dir / 'my_module').mkdir(parents=True, exist_ok=True)
+        if data_files:
+            (pkg.path / 'test-resource').touch()
+        (packages_dir / 'my_module' / '__init__.py').write_text(
             'def main():\n'
             '    print("Hello, World!")\n'
         )
@@ -156,25 +151,24 @@ def _test_build_package(
         source_files_after = set(src_base.rglob('*'))
         assert source_files_before == source_files_after
 
-        build_base = Path(python_build_task.context.args.build_base)
-        assert build_base.rglob('my_module/__init__.py')
-
         install_base = Path(python_build_task.context.args.install_base)
-        assert symlink_install == any(install_base.rglob(
-            'test-package.egg-link'))
-        assert symlink_install != any(install_base.rglob(
-            'PKG-INFO'))
-        assert libexec_pattern == any(install_base.rglob(
-            'lib/test_package/my_command*'))
+        assert not list(install_base.rglob('*.egg-link'))
+        metadata, = install_base.rglob('test_package-*.dist-info/METADATA')
+        assert 'Name: test-package' in metadata.read_text().splitlines()
+        module, = install_base.rglob('my_module/__init__.py')
+        assert module.is_symlink() == symlink_install
+        assert module.read_bytes() == (
+            packages_dir / 'my_module' / '__init__.py').read_bytes()
+        assert (libexec_pattern and symlink_install) == any(
+            install_base.rglob('lib/test_package/my_command*'))
+        assert (libexec_pattern and not symlink_install) == any(
+            install_base.rglob('lib/test_package_install/my_command*'))
         assert libexec_pattern != (
             any(install_base.rglob('bin/my_command*')) or
             any(install_base.rglob('Scripts/my_command*')))
-        assert data_files == any(install_base.rglob(
-            'share/test_package/test-resource'))
-
-        if not symlink_install:
-            pkg_info, = install_base.rglob('PKG-INFO')
-            assert 'Name: test-package' in pkg_info.read_text().splitlines()
+        resource = install_base / 'share' / 'test_package' / 'test-resource'
+        assert resource.is_file() == data_files
+        assert resource.is_symlink() == (data_files and symlink_install)
     finally:
         event_loop.close()
 
@@ -193,11 +187,35 @@ def test_build_package(
 ):
     tmp_path_str = str(tmp_path)
 
+    # A workspace may still contain files recorded by setup.py install.
+    build_base = tmp_path / 'build'
+    build_base.mkdir()
+    install_base = tmp_path / 'install'
+    legacy_file = install_base / 'share' / 'old-resource'
+    legacy_file.parent.mkdir(parents=True)
+    legacy_file.touch()
+    (build_base / 'install.log').write_text(str(legacy_file) + '\n')
+
+    # The build space referenced by an egg-link may no longer exist.
+    libdir = get_python_install_path('purelib', {'base': str(install_base)})
+    libdir.mkdir(parents=True)
+    (libdir / 'test-package.egg-link').write_text('missing\n')
+    (build_base / 'setup.py').symlink_to(tmp_path / 'src' / 'setup.py')
+    legacy_link = legacy_file.with_name('old-linked-resource')
+    legacy_link.symlink_to(build_base / 'old-linked-resource')
+
     _test_build_package(
         tmp_path_str, symlink_install=symlink_first, setup_cfg=setup_cfg,
         libexec_pattern=libexec_pattern, data_files=data_files)
+    assert not legacy_file.exists()
+    assert not legacy_link.is_symlink()
+    assert not (build_base / 'install.log').exists()
 
-    # Test again with the symlink flag inverted to validate cleanup
+    # Removing a resource leaves a dangling symlink until the next build.
+    if data_files:
+        (tmp_path / 'src' / 'test-resource').unlink()
+
+    # Test again with the symlink flag inverted to validate cleanup.
     _test_build_package(
         tmp_path_str, symlink_install=not symlink_first, setup_cfg=setup_cfg,
-        libexec_pattern=libexec_pattern, data_files=data_files)
+        libexec_pattern=libexec_pattern, data_files=False)

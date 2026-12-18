@@ -11,6 +11,7 @@ backported
 bazqux
 blocklist
 callables
+canonicalize
 capsys
 catched
 changelog
@@ -63,7 +64,6 @@ hookimpl
 hookwrapper
 https
 importlib
-importorskip
 introducer
 isatty
 isdigit
@@ -76,11 +76,11 @@ libdir
 libdirs
 libexec
 lineno
+lineterminator
 linter
 linux
 lstrip
 maxsize
-minversion
 mkdtemp
 monkeypatch
 namedtuple
@@ -115,6 +115,7 @@ pythondontwritebytecode
 pythonpath
 pythonscriptspath
 pythonwarnings
+readlink
 readouterr
 readthedocs
 recrawling
@@ -136,13 +137,10 @@ searchability
 separarator
 setupcfg
 setuppy
-setupscript
 setuptools
 shlex
 sigint
-sitecustomize
 skipif
-sloretz
 stacklevel
 staticmethod
 stdeb
@@ -177,10 +175,10 @@ uninstallation
 unittest
 unittests
 unlinking
-unrenamed
 urlsafe
 usefixtures
 wildcards
 workaround
+writerows
 writestr
 zipfile

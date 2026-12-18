@@ -119,6 +119,7 @@ custom_extension_points.update({
     'colcon_core.prefix_path': {
         'colcon': ColconPrefixPath,
     },
+    'colcon_core.python_project.hook_caller_decorator': {},
     'colcon_core.python_testing': {
         'pytest': PytestPythonTestingStep,
         'setuppy_test': SetuppyPythonTestingStep,
