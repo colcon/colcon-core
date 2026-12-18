@@ -1,9 +1,11 @@
 # Copyright 2025 Open Source Robotics Foundation, Inc.
 # Licensed under the Apache License, Version 2.0
 
+import csv
 from functools import lru_cache
 import importlib.machinery
 from importlib.util import cache_from_source
+from io import StringIO
 import os
 from pathlib import Path
 from pathlib import PurePosixPath
@@ -264,10 +266,18 @@ class InstalledDistribution(PathLikeDistribution):
         :returns: List of paths relative to the installation directory.
         :rtype: List[PurePosixPath]
         """
-        files = {
-            PurePosixPath(Path(file)) for file in self.files or ()
-            if self.locate_file(file).exists()
-        }
+        files = set()
+        record = self.read_text('RECORD') if not self._link_path else None
+        if record:
+            # importlib.metadata may filter dangling symlinks out of files.
+            recorded_files = (
+                row[0] for row in csv.reader(StringIO(record)) if row)
+        else:
+            recorded_files = self.files or ()
+        for file in recorded_files:
+            path = self.locate_file(file)
+            if path.exists() or path.is_symlink():
+                files.add(PurePosixPath(Path(file)))
 
         # If there is no declarative file list at all, try to use
         # top_level.txt to recover the installed Python modules

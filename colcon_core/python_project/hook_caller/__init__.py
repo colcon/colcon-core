@@ -138,14 +138,16 @@ class AsyncHookCaller:
             return res
 
 
-def get_hook_caller(desc, **kwargs):
+def get_hook_caller(desc, *, project_path=None, **kwargs):
     """
     Create a new AsyncHookCaller instance for a package descriptor.
 
     :param desc: The package descriptor
+    :param project_path: Optional staged directory to build in
     """
     spec = load_and_cache_spec(desc)
-    backend_path = spec['build-system'].get('backend-path')
+    build_system = spec['build-system']
+    backend_path = build_system.get('backend-path')
     if backend_path:
         # TODO: This isn't *technically* the beginning of sys.path
         #       as PEP 517 calls for, but it's pretty darn close.
@@ -157,5 +159,5 @@ def get_hook_caller(desc, **kwargs):
         kwargs['env']['PYTHONPATH'] = os.pathsep.join(
             backend_path + ([pythonpath] if pythonpath else []))
     return AsyncHookCaller(
-        spec['build-system']['build-backend'],
-        project_path=desc.path, **kwargs)
+        build_system.get('build-backend', 'setuptools.build_meta:__legacy__'),
+        project_path=project_path or desc.path, **kwargs)
