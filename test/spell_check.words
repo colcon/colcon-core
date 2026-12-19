@@ -14,6 +14,7 @@ callables
 capsys
 catched
 changelog
+chinthala
 chmod
 classname
 colcon
@@ -119,6 +120,7 @@ readouterr
 readthedocs
 recrawling
 recursing
+reddy
 relpath
 rerunfailures
 returncode
@@ -139,6 +141,7 @@ setuppy
 setupscript
 setuptools
 shlex
+siddartha
 sigint
 sitecustomize
 skipif
