@@ -2,6 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 
 from sys import executable
+from sys import version_info
 
 from colcon_core.plugin_system import satisfies_version
 from colcon_core.task import run
@@ -47,4 +48,10 @@ class SetuppyPythonTestingStep(PythonTestingStepExtensionPoint):
             cmd += context.args.unittest_args
         completed = await run(
             context, cmd, cwd=context.args.path, env=env)
+        # Since Python 3.12, `unittest` exits with code 5 when no
+        # tests ran. Treat that as success, matching the pytest step
+        # and the pre-3.12 behavior; the "NO TESTS RAN" message is
+        # still shown to the user.
+        if completed.returncode == 5 and version_info >= (3, 12):
+            return 0
         return completed.returncode
