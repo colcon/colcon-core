@@ -273,6 +273,10 @@ async def _pipe2callback(stream, callback, other_stream=None):
     # lines of any length working, e.g. a compiler or cmake command
     # line echoed when stdout is redirected instead of a terminal.
     buffer = bytearray()
+    # remember how much of the buffer has already been searched for a
+    # newline so that a very long line does not make every chunk search
+    # the whole buffer again
+    scanned = 0
     while True:
         chunk = await stream.read(8192)
         if not chunk:
@@ -280,11 +284,13 @@ async def _pipe2callback(stream, callback, other_stream=None):
             break
         buffer += chunk
         while True:
-            newline = buffer.find(b'\n')
+            newline = buffer.find(b'\n', scanned)
             if newline < 0:
+                scanned = len(buffer)
                 break
             callback(bytes(buffer[:newline + 1]))
             del buffer[:newline + 1]
+            scanned = 0
     if buffer:
         # deliver a final line which is not terminated by a newline
         callback(bytes(buffer))

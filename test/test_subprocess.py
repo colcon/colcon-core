@@ -96,6 +96,9 @@ def test_run_cancel():
 
 
 def _run_collecting(code):
+    # the child code writes bytes through the buffer of the streams so
+    # that the raw output is the same on all platforms: writing text
+    # would translate newlines to \r\n on Windows
     stdout_lines = []
     stderr_lines = []
     coroutine = run(
@@ -110,7 +113,7 @@ def test_run_long_stdout_line():
     # used to kill the reader task and hang when output was redirected
     length = 500000
     completed_process, stdout_lines, stderr_lines = _run_collecting(
-        "import sys; sys.stdout.write('x' * %d + '\\n')" % length)
+        "import sys; sys.stdout.buffer.write(b'x' * %d + b'\\n')" % length)
     assert completed_process.returncode == 0
     assert stdout_lines == [b'x' * length + b'\n']
     assert stderr_lines == []
@@ -119,7 +122,7 @@ def test_run_long_stdout_line():
 def test_run_long_stderr_line():
     length = 500000
     completed_process, stdout_lines, stderr_lines = _run_collecting(
-        "import sys; sys.stderr.write('y' * %d + '\\n')" % length)
+        "import sys; sys.stderr.buffer.write(b'y' * %d + b'\\n')" % length)
     assert completed_process.returncode == 0
     assert stdout_lines == []
     assert stderr_lines == [b'y' * length + b'\n']
@@ -129,7 +132,8 @@ def test_run_long_line_between_normal_lines():
     length = 100000
     completed_process, stdout_lines, _ = _run_collecting(
         "import sys; "
-        "sys.stdout.write('before\\n\\n' + 'z' * %d + '\\nafter\\n')"
+        "sys.stdout.buffer.write(b'before\\n\\n' + b'z' * %d + "
+        "b'\\n' + b'after\\n')"
         % length)
     assert completed_process.returncode == 0
     assert stdout_lines == [
@@ -138,7 +142,7 @@ def test_run_long_line_between_normal_lines():
 
 def test_run_unterminated_final_line():
     completed_process, stdout_lines, _ = _run_collecting(
-        "import sys; sys.stdout.write('line1\\nno newline at end')")
+        "import sys; sys.stdout.buffer.write(b'line1\\nno newline at end')")
     assert completed_process.returncode == 0
     assert stdout_lines == [b'line1\n', b'no newline at end']
 
@@ -169,3 +173,22 @@ def test_pipe2callback_line_lengths():
 
     run_until_complete(collect())
     assert lines == expected + [b'tail']
+
+
+def test_pipe2callback_windows_line_endings():
+    from colcon_core.subprocess import _pipe2callback
+
+    # on Windows the raw buffer contains \r\n line endings, the \r is
+    # part of the line passed to the callback
+    lines = []
+
+    async def collect():
+        stream = asyncio.StreamReader()
+        # split the data so that a \r\n pair crosses a chunk boundary
+        stream.feed_data(b'line1\r')
+        stream.feed_data(b'\nline2\r\nline3')
+        stream.feed_eof()
+        await _pipe2callback(stream, lines.append)
+
+    run_until_complete(collect())
+    assert lines == [b'line1\r\n', b'line2\r\n', b'line3']
