@@ -78,6 +78,29 @@ def test_add_file_handler(tmp_path):
     assert log_path.stat().st_size > 10
 
 
+def test_add_file_handler_relative_time(tmp_path):
+    log_path = tmp_path / 'test_add_file_handler_relative_time.log'
+    log_path.touch()
+    logger = logging.getLogger('test_add_file_handler_relative_time')
+    root_handler = logging.StreamHandler()
+    root_handler.setFormatter(logging.Formatter('%(message)s'))
+    logging.getLogger().addHandler(root_handler)
+    try:
+        add_file_handler(logger, log_path)
+        logger.info('relative time')
+    finally:
+        logging.getLogger().removeHandler(root_handler)
+        for handler in logger.handlers:
+            logger.removeHandler(handler)
+            handler.close()
+
+    # the prefix is the time since logging started, in seconds
+    prefix = log_path.read_text().split(']', 1)[0]
+    assert prefix.startswith('[')
+    assert prefix.endswith('s')
+    assert 0 <= float(prefix[1:-1]) < 24 * 60 * 60
+
+
 def test_get_effective_console_level(tmp_path):
     logger = logging.getLogger('test_sync_console_log_level')
 
