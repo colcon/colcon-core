@@ -114,7 +114,7 @@ def add_file_handler(logger, path):
             format_message = formatter.formatMessage
 
             def format_message_with_relative_time(record):
-                return '[%.3fs] ' % (record.created - logging._startTime) + \
+                return '[%.3fs] ' % (record.relativeCreated / 1000) + \
                     format_message(record)
             formatter.formatMessage = format_message_with_relative_time
         # use same formatter as for stream handler
