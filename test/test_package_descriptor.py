@@ -50,6 +50,14 @@ def test_get_dependencies():
         d1.get_dependencies()
     assert "'self'" in str(e.value)
 
+    d2 = PackageDescriptor('/other/path')
+    d2.name = 'consumer'
+    d2.dependencies['run'].add(
+        DependencyDescriptor('dep-alias', package_name='real-pkg'))
+    dep = next(iter(d2.get_dependencies()))
+    assert dep.name == 'dep-alias'
+    assert dep.package_name == 'real-pkg'
+
 
 @pytest.fixture
 def recursive_dependencies():
