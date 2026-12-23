@@ -53,6 +53,8 @@ class DependencyDescriptor(str):
         # surprisingly this is significantly faster than the default
         if not self.metadata:
             # explicitly skipping the deep copy of an empty dict is also faster
-            return DependencyDescriptor(self.name)
+            return DependencyDescriptor(
+                self.name, package_name=self._package_name)
         return DependencyDescriptor(
-            self.name, metadata=copy.deepcopy(self.metadata, memo=memo))
+            self.name, metadata=copy.deepcopy(self.metadata, memo=memo),
+            package_name=self._package_name)
