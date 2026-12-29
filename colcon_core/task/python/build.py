@@ -321,6 +321,23 @@ class PythonBuildTask(TaskExtensionPoint):
         return 0
 
     def _symlinks_in_build(self, args, setup_py_data):
+        # Remove dangling links left by deleted source files before
+        # evaluating setup.py again in the build space.
+        for root, dirs, files in os.walk(
+            args.build_base, followlinks=False
+        ):
+            for name in dirs + files:
+                dst = os.path.join(root, name)
+                if not os.path.islink(dst):
+                    continue
+                try:
+                    os.stat(dst)
+                except (FileNotFoundError, NotADirectoryError):
+                    src = os.path.join(
+                        args.path, os.path.relpath(dst, args.build_base))
+                    if os.path.realpath(dst) == os.path.realpath(src):
+                        os.unlink(dst)
+
         items = ['setup.py']
         renamed_items = []
         # add setup.cfg if available
