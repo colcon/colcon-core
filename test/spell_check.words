@@ -1,5 +1,6 @@
 addfinalizer
 addopts
+adeyemo
 ansi
 apache
 argparse
@@ -42,6 +43,7 @@ dists
 docstring
 executables
 exitstatus
+favour
 fdopen
 fdst
 ffoo
