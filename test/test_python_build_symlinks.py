@@ -1,3 +1,4 @@
+# Copyright 2026 Adeyemo Favour
 # Licensed under the Apache License, Version 2.0
 
 import os
@@ -18,8 +19,8 @@ def test_deleted_data_files(tmp_path):
     config = source / 'config'
     config.mkdir()
 
-    removed = config / 'removed.yaml'
-    retained = config / 'retained.yaml'
+    removed = config / 'removed.txt'
+    retained = config / 'retained.txt'
 
     removed.touch()
     retained.touch()
@@ -35,7 +36,7 @@ def test_deleted_data_files(tmp_path):
             'data_files': [
                 ('share/example/config', [
                     str(p.relative_to(source))
-                    for p in config.glob('*.yaml')
+                    for p in config.glob('*.txt')
                 ]),
             ],
         }
@@ -43,8 +44,8 @@ def test_deleted_data_files(tmp_path):
 
     stage()
 
-    stale = build / 'config' / 'removed.yaml'
-    valid = build / 'config' / 'retained.yaml'
+    stale = build / 'config' / 'removed.txt'
+    valid = build / 'config' / 'retained.txt'
 
     assert stale.is_symlink()
     assert valid.is_symlink()
