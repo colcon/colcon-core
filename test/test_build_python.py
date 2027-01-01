@@ -44,9 +44,12 @@ def monkey_patch_put_event_into_queue(monkeypatch):
     )
 
 
+# fmt: off
 def _test_build_package(
-    tmp_path_str, *, symlink_install, setup_cfg, libexec_pattern, data_files
+    tmp_path_str, *, symlink_install, setup_cfg, libexec_pattern, data_files,
+    script_executable=None,
 ):
+    # fmt: on
     assert not libexec_pattern or setup_cfg, \
         'The libexec pattern requires use of setup.cfg'
 
@@ -139,6 +142,16 @@ def _test_build_package(
                      '    ],\n'
                      if data_files else ''
                 ) +
+                # fmt: off
+                (
+                    '    options={\n'
+                    '        "build_scripts": {\n'
+                    f'            "executable": "{script_executable}",\n'
+                    '        },\n'
+                    '    },\n'
+                    if script_executable else ''
+                ) +
+                # fmt: on
                 ')\n'
             )
         (pkg.path / 'my_module').mkdir(exist_ok=True)
@@ -172,6 +185,14 @@ def _test_build_package(
         assert data_files == any(install_base.rglob(
             'share/test_package/test-resource'))
 
+        # fmt: off
+        if script_executable:
+            script, = install_base.rglob('my_command')
+            with script.open() as script_file:
+                first_line = script_file.readline().rstrip()
+            assert first_line == f'#!{script_executable}'
+        # fmt: on
+
         if not symlink_install:
             pkg_info, = install_base.rglob('PKG-INFO')
             assert 'Name: test-package' in pkg_info.read_text().splitlines()
@@ -201,3 +222,19 @@ def test_build_package(
     _test_build_package(
         tmp_path_str, symlink_install=not symlink_first, setup_cfg=setup_cfg,
         libexec_pattern=libexec_pattern, data_files=data_files)
+
+
+# fmt: off
+def test_build_package_script_executable(tmp_path):
+    try:
+        pytest.importorskip('setuptools', minversion='80')
+    except pytest.skip.Exception:  # noqa: B902
+        pass
+    else:
+        pytest.skip('setuptools >= 80 does not support symlink install')
+
+    _test_build_package(
+        str(tmp_path), symlink_install=True, setup_cfg=False,
+        libexec_pattern=False, data_files=False,
+        script_executable='/usr/bin/env python3')
+# fmt: on

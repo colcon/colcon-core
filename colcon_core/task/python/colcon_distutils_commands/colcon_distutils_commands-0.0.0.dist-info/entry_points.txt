@@ -1,2 +1,3 @@
 [distutils.commands]
+develop = colcon_core.distutils.commands.develop:develop
 symlink_data = colcon_core.distutils.commands.symlink_data:symlink_data
